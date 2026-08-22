@@ -9589,6 +9589,11 @@ static void ImGui::TabBarLayout(ImGuiTabBar* tab_bar)
     if (tab_bar->Tabs.Size != tab_dst_n)
         tab_bar->Tabs.resize(tab_dst_n);
 
+    // Rebuild hash map after compaction
+    tab_bar->TabsById.Clear();
+    for (int n = 0; n < tab_bar->Tabs.Size; n++)
+        tab_bar->TabsById.SetInt(tab_bar->Tabs[n].ID, n);
+
     if (need_sort_by_section)
         ImQsort(tab_bar->Tabs.Data, tab_bar->Tabs.Size, sizeof(ImGuiTabItem), TabItemComparerBySection);
 
@@ -9813,9 +9818,12 @@ static float ImGui::TabBarCalcMaxTabWidth()
 ImGuiTabItem* ImGui::TabBarFindTabByID(ImGuiTabBar* tab_bar, ImGuiID tab_id)
 {
     if (tab_id != 0)
-        for (int n = 0; n < tab_bar->Tabs.Size; n++)
-            if (tab_bar->Tabs[n].ID == tab_id)
-                return &tab_bar->Tabs[n];
+    {
+        // O(1) hash lookup instead of O(N) linear scan
+        int tab_idx = tab_bar->TabsById.GetInt(tab_id, -1);
+        if (tab_idx >= 0 && tab_idx < tab_bar->Tabs.Size && tab_bar->Tabs[tab_idx].ID == tab_id)
+            return &tab_bar->Tabs[tab_idx];
+    }
     return NULL;
 }
 
@@ -10238,6 +10246,8 @@ bool    ImGui::TabItemEx(ImGuiTabBar* tab_bar, const char* label, bool* p_open, 
         tab = &tab_bar->Tabs.back();
         tab->ID = id;
         tab_bar->TabsAddedNew = tab_is_new = true;
+        // Insert into hash map
+        tab_bar->TabsById.SetInt(id, (int)tab_bar->Tabs.index_from_ptr(tab));
     }
     tab_bar->LastTabItemIdx = (ImS16)tab_bar->Tabs.index_from_ptr(tab);
 

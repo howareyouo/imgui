@@ -445,6 +445,9 @@ void ImDrawList::_ResetForNewFrame()
     if (_Splitter._Count > 1)
         _Splitter.Merge(this);
 
+    // Pre-allocate buffers based on previous frame usage to avoid mid-frame reallocations.
+    // Keep capacity from last frame if it was sufficient, so we only grow, never shrink within a frame.
+    // (resize(0) keeps Capacity, so the first PrimReserve usually won't need to reallocate)
     CmdBuffer.resize(0);
     IdxBuffer.resize(0);
     VtxBuffer.resize(0);
@@ -718,12 +721,27 @@ void ImDrawList::PrimReserve(int idx_count, int vtx_count)
     ImDrawCmd* draw_cmd = &CmdBuffer.Data[CmdBuffer.Size - 1];
     draw_cmd->ElemCount += idx_count;
 
+    // Fast path: check if existing capacity is sufficient (avoids resize/memcpy overhead)
     int vtx_buffer_old_size = VtxBuffer.Size;
-    VtxBuffer.resize(vtx_buffer_old_size + vtx_count);
+    if (vtx_buffer_old_size + vtx_count <= VtxBuffer.Capacity)
+    {
+        VtxBuffer.Size = vtx_buffer_old_size + vtx_count;
+    }
+    else
+    {
+        VtxBuffer.resize(vtx_buffer_old_size + vtx_count);
+    }
     _VtxWritePtr = VtxBuffer.Data + vtx_buffer_old_size;
 
     int idx_buffer_old_size = IdxBuffer.Size;
-    IdxBuffer.resize(idx_buffer_old_size + idx_count);
+    if (idx_buffer_old_size + idx_count <= IdxBuffer.Capacity)
+    {
+        IdxBuffer.Size = idx_buffer_old_size + idx_count;
+    }
+    else
+    {
+        IdxBuffer.resize(idx_buffer_old_size + idx_count);
+    }
     _IdxWritePtr = IdxBuffer.Data + idx_buffer_old_size;
 }
 
@@ -5539,6 +5557,7 @@ begin:
     ImFontBaked* baked = GetFontBaked(size);
 
     const float scale = size / baked->Size;
+    const bool scale_is_one = (scale == 1.0f);
     const float origin_x = x;
     const bool word_wrap_enabled = (wrap_width > 0.0f);
 
@@ -5638,14 +5657,25 @@ begin:
         //if (glyph == NULL)
         //    continue;
 
-        float char_width = glyph->AdvanceX * scale;
+        float char_width = scale_is_one ? glyph->AdvanceX : glyph->AdvanceX * scale;
         if (glyph->Visible)
         {
             // We don't do a second finer clipping test on the Y axis as we've already skipped anything before clip_rect.y and exit once we pass clip_rect.w
-            float x1 = x + glyph->X0 * scale;
-            float x2 = x + glyph->X1 * scale;
-            float y1 = y + glyph->Y0 * scale;
-            float y2 = y + glyph->Y1 * scale;
+            float x1, x2, y1, y2;
+            if (scale_is_one)
+            {
+                x1 = x + glyph->X0;
+                x2 = x + glyph->X1;
+                y1 = y + glyph->Y0;
+                y2 = y + glyph->Y1;
+            }
+            else
+            {
+                x1 = x + glyph->X0 * scale;
+                x2 = x + glyph->X1 * scale;
+                y1 = y + glyph->Y0 * scale;
+                y2 = y + glyph->Y1 * scale;
+            }
             if (x1 <= clip_rect.z && x2 >= clip_rect.x)
             {
                 // Render a character

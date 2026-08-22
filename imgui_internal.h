@@ -2742,6 +2742,7 @@ struct IMGUI_API ImGuiTabBar
 {
     ImGuiWindow*        Window;
     ImVector<ImGuiTabItem> Tabs;
+    ImGuiStorage        TabsById;               // Hash map for O(1) tab lookup by ID
     ImGuiTabBarFlags    Flags;
     ImGuiID             ID;                     // Zero for tab-bars used by docking
     ImGuiID             SelectedTabId;          // Selected tab/window

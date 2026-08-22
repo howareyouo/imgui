@@ -3739,6 +3739,25 @@ const char* ImGui::FindRenderedTextEnd(const char* text, const char* text_end)
     if (!text_end)
         text_end = (const char*)-1;
 
+    // Optimization: use strchr (SIMD-optimized in libc) to find '#' instead of a
+    // per-byte loop. Most labels contain no '#' so we skip the whole string in
+    // one fast scan, then verify the double-'##' pattern.
+    // Only optimize the null-terminated (unbounded) case, which is the common one;
+    // the bounded case stays with the original loop to avoid scanning past NUL.
+    if (text_end == (const char*)-1)
+    {
+        while (*text_display_end != '\0')
+        {
+            const char* hash_pos = strchr(text_display_end, '#');
+            if (!hash_pos)
+                return text_display_end + ImStrlen(text_display_end);
+            if (hash_pos[1] == '#')
+                return hash_pos;
+            text_display_end = hash_pos + 1;
+        }
+        return text_display_end;
+    }
+
     while (text_display_end < text_end && *text_display_end != '\0' && (text_display_end[0] != '#' || text_display_end[1] != '#'))
         text_display_end++;
     return text_display_end;
@@ -6027,6 +6046,11 @@ ImVec2 ImGui::CalcTextSize(const char* text, const char* text_end, bool hide_tex
         text_display_end = FindRenderedTextEnd(text, text_end);      // Hide anything after a '##' string
     else
         text_display_end = text_end;
+
+    // Ensure text_display_end is non-NULL so CalcTextSizeA doesn't redundantly
+    // call ImStrlen (which re-walks the same bytes FindRenderedTextEnd already scanned).
+    if (!text_display_end)
+        text_display_end = text + ImStrlen(text);
 
     ImFont* font = g.Font;
     const float font_size = g.FontSize;
