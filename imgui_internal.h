@@ -504,6 +504,7 @@ static inline float  ImFloor(float f)                                           
 static inline ImVec2 ImFloor(const ImVec2& v)                                   { return ImVec2(ImFloor(v.x), ImFloor(v.y)); }
 static inline float  ImTrunc64(float f)                                         { return (float)(ImS64)(f); }
 static inline float  ImRound64(float f)                                         { return (float)(ImS64)(f + 0.5f); }
+static inline float  ImCeilFast(float f)                                        { int i = (int)f; return (float)(i + (f > (float)i)); }
 static inline int    ImModPositive(int a, int b)                                { return (a + b) % b; }
 static inline float  ImDot(const ImVec2& a, const ImVec2& b)                    { return a.x * b.x + a.y * b.y; }
 static inline ImVec2 ImRotate(const ImVec2& v, float cos_a, float sin_a)        { return ImVec2(v.x * cos_a - v.y * sin_a, v.x * sin_a + v.y * cos_a); }
